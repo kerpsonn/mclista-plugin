@@ -32,7 +32,7 @@ public class PluginUpdater {
 
   public CompletableFuture<String> checkNewestVersion() {
     return HttpAccessor.makeResponse(
-        String.format("https://api.github.com/repos/kerpsondev/%s/releases/latest", REPOSITORY),
+        String.format("https://api.github.com/repos/kerpsonn/%s/releases/latest", REPOSITORY),
         (jsonObject, statusCode) -> {
           JsonElement jsonElement = jsonObject.get("tag_name");
 
