@@ -2,23 +2,22 @@ package pl.mclista.core.http;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 import org.jetbrains.annotations.NotNull;
 
 public final class HttpAccessor {
 
+  private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
   private static final Gson GSON = new Gson();
-  private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
-      .callTimeout(10_000, java.util.concurrent.TimeUnit.MILLISECONDS)
-      .connectTimeout(10_000, java.util.concurrent.TimeUnit.MILLISECONDS)
-      .readTimeout(10_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+  private static final HttpClient CLIENT = HttpClient.newBuilder()
+      .connectTimeout(TIMEOUT)
       .build();
 
   private HttpAccessor() {}
@@ -27,32 +26,22 @@ public final class HttpAccessor {
       @NotNull String url,
       @NotNull BiFunction<JsonObject, Integer, V> bodyFunction
   ) {
-    CompletableFuture<V> future = new CompletableFuture<>();
+    HttpRequest request;
+    try {
+      request = HttpRequest.newBuilder(URI.create(url))
+          .timeout(TIMEOUT)
+          .GET()
+          .build();
+    } catch (IllegalArgumentException exception) {
+      CompletableFuture<V> failed = new CompletableFuture<>();
+      failed.completeExceptionally(exception);
+      return failed;
+    }
 
-    Request request = new Request.Builder()
-        .url(url)
-        .get()
-        .build();
-
-    CLIENT.newCall(request).enqueue(new Callback() {
-      @Override
-      public void onFailure(@NotNull Call call, @NotNull IOException exception) {
-        future.completeExceptionally(exception);
-      }
-
-      @Override
-      public void onResponse(@NotNull Call call, @NotNull Response response) {
-        try {
-          String body = response.body() != null ? response.body().string() : "";
-          JsonObject jsonObject = GSON.fromJson(body, JsonObject.class);
-          V result = bodyFunction.apply(jsonObject, response.code());
-          future.complete(result);
-        } catch (IOException exception) {
-          future.completeExceptionally(exception);
-        }
-      }
-    });
-
-    return future;
+    return CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        .thenApply(response -> {
+          JsonObject jsonObject = GSON.fromJson(response.body(), JsonObject.class);
+          return bodyFunction.apply(jsonObject, response.statusCode());
+        });
   }
 }
