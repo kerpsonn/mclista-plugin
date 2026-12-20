@@ -2,5 +2,5 @@ name: mclista-plugin
 version: 1.1.1
 main: pl.mclista.bukkit.BukkitPlugin
 author: kerpson
-api-version: 1.13
+api-version: '1.21'
 website: www.mclista.pl
